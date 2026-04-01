@@ -431,6 +431,8 @@ public class SceneTreeGenerator : IIncrementalGenerator
           }
         }
 
+        sb.AppendLine("}}");
+
         spc.AddSource($"{mapModel.Namespace}.{mapModel.Name}.ScenePathsMap.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
       }
 
@@ -441,8 +443,10 @@ public class SceneTreeGenerator : IIncrementalGenerator
         var sb = new StringBuilder()
           .AppendLine("using System;")
           .AppendLine("using System.Collections.Generic;")
-          .AppendLine("using Godot;")
-          .AppendLine($"namespace {model.Namespace};");
+          .AppendLine("using Godot;");
+
+        if (!string.IsNullOrEmpty(model.Namespace))
+          sb.AppendLine($"namespace {model.Namespace};");
 
         foreach (var t in model.ContainingTypes)
           sb.Append("partial ").Append(t).Append(" { ");
