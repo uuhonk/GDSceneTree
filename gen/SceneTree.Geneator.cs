@@ -431,7 +431,7 @@ public class SceneTreeGenerator : IIncrementalGenerator
           }
         }
 
-        sb.AppendLine("}}");
+        sb.AppendLine($"}}");
 
         spc.AddSource($"{mapModel.Namespace}.{mapModel.Name}.ScenePathsMap.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
       }
