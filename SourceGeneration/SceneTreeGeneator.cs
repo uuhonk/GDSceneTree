@@ -10,12 +10,13 @@ using Microsoft.CodeAnalysis.Text;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace GDSceneTree.Generator;
+namespace GDSceneTree.SourceGeneration;
 
 [Generator]
 public class SceneTreeGenerator : IIncrementalGenerator
 {
-
+  const string DefaultNodeRefsVar = "Refs";
+  const string DefaultDictionaryName = "Dictionary";
   const string FullAttrScenePathsMapAttribute = "GDSceneTree.ScenePathsMapAttribute";
   const string FullAttrSceneNodeTreeAttribute = "GDSceneTree.SceneNodeTreeAttribute";
 
@@ -103,6 +104,11 @@ public class SceneTreeGenerator : IIncrementalGenerator
     ClassDeclarationSyntax Syntax
   );
 
+  record ConfigModel(
+    string? ProjDir,
+    string? NodeRefsVar
+  );
+
   record NodeModel(
     string Type,
     string Name,
@@ -143,11 +149,13 @@ public class SceneTreeGenerator : IIncrementalGenerator
     string Namespace,
     string Name,
     string Keyword,
-    string BaseDir
+    string BaseDir,
+    string DictName
   );
 
   record Spec(
     string ProjDir,
+    string NodeRefsVar,
     ImmutableEquatableArray<Model> Models,
     ImmutableEquatableArray<MapModel> MapModels,
     ImmutableEquatableArray<Diagnostic> Diags
@@ -200,11 +208,12 @@ public class SceneTreeGenerator : IIncrementalGenerator
 
   public void Initialize(IncrementalGeneratorInitializationContext context)
   {
-    var projDirProvider = context.AnalyzerConfigOptionsProvider
+    var configProvider = context.AnalyzerConfigOptionsProvider
       .Select((optionsProvider, _) =>
       {
         optionsProvider.GlobalOptions.TryGetValue("build_property.ProjectDir", out var projectDir);
-        return projectDir;
+        optionsProvider.GlobalOptions.TryGetValue("build_property.GDSceneTreeNodeRefsVar", out var nodeRefsVar);
+        return new ConfigModel(projectDir, nodeRefsVar);
       });
 
     var mapModelProvider = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -216,13 +225,17 @@ public class SceneTreeGenerator : IIncrementalGenerator
         if (ctx.TargetSymbol is not INamedTypeSymbol namedSymbol)
           return null;
         var baseDir = "";
+        var dictName = DefaultDictionaryName;
         if (TryGetAttributeCtorArg<string>(namedSymbol, FullAttrScenePathsMapAttribute, 0, out var baseDirOr))
           baseDir = baseDirOr;
+        if (TryGetAttributeCtorArg<string>(namedSymbol, FullAttrScenePathsMapAttribute, 1, out var dictNameOr))
+          dictName = dictNameOr;
         return new MapModel(
           Namespace: namedSymbol.ContainingNamespace.ToDisplayString(),
           Name: namedSymbol.Name,
           Keyword: syntax.Keyword.Text,
-          BaseDir: baseDir
+          BaseDir: baseDir,
+          DictName: dictName
         );
       }
     );
@@ -245,7 +258,7 @@ public class SceneTreeGenerator : IIncrementalGenerator
       }
     );
 
-    var specsProvider = projDirProvider
+    var specsProvider = configProvider
       .Combine(context.CompilationProvider)
       .Combine(context.AdditionalTextsProvider.Collect())
       .Combine(tempNodesProvider.Collect())
@@ -256,9 +269,10 @@ public class SceneTreeGenerator : IIncrementalGenerator
 
       var diags = new List<Diagnostic>();
 
-      var ((((projDir, compilation), filesImmArr), tempModelImmArr), mapImmArr) = pair;
+      var ((((cfg, compilation), filesImmArr), tempModelImmArr), mapImmArr) = pair;
 
-      projDir ??= "";
+      var projDir = cfg.ProjDir ?? "";
+      var nodeRefsVar = cfg.NodeRefsVar ?? DefaultNodeRefsVar;
 
       var tscnDict = new Dictionary<string, TscnModel>();
 
@@ -396,6 +410,7 @@ public class SceneTreeGenerator : IIncrementalGenerator
       }
       return new Spec(
         ProjDir: projDir,
+        NodeRefsVar: nodeRefsVar,
         Models: models.ToImmutableEquatableArray(),
         MapModels: mapImmArr.OfType<MapModel>().ToImmutableEquatableArray(),
         Diags: diags.ToImmutableEquatableArray()
@@ -407,7 +422,7 @@ public class SceneTreeGenerator : IIncrementalGenerator
       specsProvider,
       (spc, spec) =>
     {
-      var (projDir, models, mapModels, diags) = spec;
+      var (projDir, nodeRefsVar, models, mapModels, diags) = spec;
 
       foreach (var diag in diags)
         spc.ReportDiagnostic(diag);
@@ -427,9 +442,25 @@ public class SceneTreeGenerator : IIncrementalGenerator
           {
             if (!model.Tscn.Path.StartsWith(baseDir))
               continue;
-            sb.AppendLine($"  public static readonly GDSceneTree.PathData<{model.FullName}> {Path.GetFileNameWithoutExtension(model.Tscn.Path)} = new(\"res://{model.Tscn.Path}\");");
+            sb.AppendLine($"  public static readonly global::GDSceneTree.PathData<{model.FullName}> {Path.GetFileNameWithoutExtension(model.Tscn.Path)} = new(\"res://{model.Tscn.Path}\");");
           }
         }
+
+
+        var dictName = mapModel.DictName;
+        if (string.IsNullOrEmpty(dictName))
+          dictName = DefaultDictionaryName;
+
+        sb.AppendLine($"  public static readonly global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type, string> {dictName} = new global::System.Collections.Generic.Dictionary<global::System.Type, string>() {{");
+
+        foreach (var model in models)
+        {
+          if (!model.Tscn.Path.StartsWith(baseDir))
+            continue;
+          sb.AppendLine($"  {{ typeof({model.FullName}), \"res://{model.Tscn.Path}\" }}, ");
+        }
+
+        sb.AppendLine($"  }};");
 
         sb.AppendLine($"}}");
 
@@ -459,7 +490,7 @@ public class SceneTreeGenerator : IIncrementalGenerator
           var isNew = !string.IsNullOrEmpty(model.BaseTypeFullName);
           var newStr = isNew ? "new" : "";
 
-          sb.AppendLine($"  public readonly static {newStr} GDSceneTree.PathData<{model.Name}> ResourcePath = new(\"res://{model.Tscn.Path}\");");
+          sb.AppendLine($"  public readonly static {newStr} global::GDSceneTree.PathData<{model.Name}> ResourcePath = new(\"res://{model.Tscn.Path}\");");
 
           sb.AppendLine($"  public {newStr} class NodePaths")
             .AppendLine($"  {{");
@@ -482,8 +513,8 @@ public class SceneTreeGenerator : IIncrementalGenerator
           }
           sb.AppendLine($"  }}");
 
-          sb.AppendLine($"  private NodeReferences __Refs;");
-          sb.AppendLine($"  public {newStr} NodeReferences Refs => __Refs ??= new(this);");
+          sb.AppendLine($"  private NodeReferences __{nodeRefsVar};");
+          sb.AppendLine($"  public {newStr} NodeReferences {nodeRefsVar} => __{nodeRefsVar} ??= new(this);");
         }
         sb.AppendLine($"}}");
 

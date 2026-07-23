@@ -59,6 +59,27 @@ dotnet add package UUHonk.GDSceneTree
 
 > ⚠️ If no .tscn files are included, code generation will fail. 
 
+### 自定义节点引用变量名 / Custom Node Refs Variable Name
+
+默认生成的节点引用通过 `Refs` 访问。你可以通过 `.csproj` 配置自定义该变量名：
+
+---
+
+By default, node references are accessed via `Refs`. You can customize this variable name in your `.csproj`:
+
+```xml
+<PropertyGroup>
+  <GDSceneTreeNodeRefsVar>Nodes</GDSceneTreeNodeRefsVar>
+</PropertyGroup>
+<ItemGroup>
+  <CompilerVisibleProperty Include="GDSceneTreeNodeRefsVar" />
+</ItemGroup>
+```
+
+> 上述配置会将变量名从 `Refs` 改为 `Nodes`，之后通过 `Nodes.XX` 访问节点。
+
+> The above config changes the variable name from `Refs` to `Nodes`, so nodes are accessed via `Nodes.XX`.
+
 
 ## Usage / 使用方式
 
@@ -97,7 +118,7 @@ public partial class MainScene : Node
 }
 ```
 
-Assess Node by `Refs.XX`
+Access Node by `Refs.XX` (variable name is customizable via `GDSceneTreeNodeRefsVar`, default: `Refs`)
 
 ```csharp
 [SceneNodeTree]
@@ -109,6 +130,55 @@ public partial class MainScene : Node
   }
 }
 
+```
+
+### ScenePathsMap — 场景路径映射 / Scene Paths Map
+
+使用 `ScenePathsMapAttribute` 标记一个类，可以自动收集所有 `[SceneNodeTree]` 标记的类的 `.tscn` 路径，  
+生成强类型的 `PathData<T>` 字段和一个 `Type → Path` 的字典，方便场景资源管理和动态加载。
+
+---
+
+Apply `ScenePathsMapAttribute` to a class to automatically collect `.tscn` paths from all `[SceneNodeTree]`-marked classes,  
+generating strongly-typed `PathData<T>` fields and a `Type → Path` dictionary for scene resource management and dynamic loading.
+
+```csharp
+ScenePathsMapAttribute(string baseDir = "", string dictName = "Dictionary")
+```
+
+- `baseDir`（可选）：只收集该目录下的场景；留空则收集所有场景
+- `dictName`（可选）：生成的字典名称，默认为 `Dictionary`, 如果为空则不生成字典
+
+---
+
+- `baseDir` (optional): Only collect scenes under this directory; empty means all scenes
+- `dictName` (optional): Name of the generated dictionary, defaults to `Dictionary`, skip generation if empty
+
+Example / 示例:
+
+```csharp
+[ScenePathsMap("scenes/", "SceneMap")]
+public partial class SceneRegistry
+{
+}
+```
+
+生成的代码 / Generated code:
+
+```csharp
+partial class SceneRegistry
+{
+  public static readonly global::GDSceneTree.PathData<MainScene> MainScene = new("res://scenes/MainScene.tscn");
+  public static readonly global::GDSceneTree.PathData<GameScene> GameScene = new("res://scenes/GameScene.tscn");
+  // ... more scenes ...
+
+  public static readonly global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type, string> SceneMap = new global::System.Collections.Generic.Dictionary<global::System.Type, string>()
+  {
+    { typeof(MainScene), "res://scenes/MainScene.tscn" },
+    { typeof(GameScene), "res://scenes/GameScene.tscn" },
+    // ... more scenes ...
+  };
+}
 ```
 
 

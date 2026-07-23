@@ -6,8 +6,10 @@ namespace GDSceneTree;
 public class ScenePathsMapAttribute : Attribute
 {
   public string BaseDir;
-  public ScenePathsMapAttribute(string baseDir = "")
+  public string DictName;
+  public ScenePathsMapAttribute(string baseDir = "", string dictName = "Dictionary")
   {
     BaseDir = baseDir;
+    DictName = dictName;
   }
 }

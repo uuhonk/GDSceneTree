@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace GDSceneTree.Generator;
+namespace GDSceneTree.SourceGeneration;
 
 internal static class DiagnosticDescriptors
 {

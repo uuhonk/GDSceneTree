@@ -4,14 +4,14 @@
     <TargetFramework>net8.0</TargetFramework>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <Nullable>enable</Nullable>
-    <PackageVersion>1.0.2</PackageVersion>
+    <PackageVersion>1.0.3</PackageVersion>
     <PackageId>UUHonk.GDSceneTree</PackageId>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../gen/GDSceneTree.gen.csproj"
+    <ProjectReference Include="../SourceGeneration/GDSceneTree.SourceGeneration.csproj"
       OutputItemType="Analyzer"
       ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../gen/bin/$(Configuration)/net8.0/*.dll"
+    <None Include="../SourceGeneration/bin/$(Configuration)/net8.0/*.dll"
       Pack="true"
       PackagePath="analyzers/dotnet/cs"
       Visible="false" />
